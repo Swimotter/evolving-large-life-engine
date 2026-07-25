@@ -21,9 +21,10 @@ endif()
 # Compiler flags
 if(MSVC)
   add_compile_options(
-    /W4             # High warning level
-    /WX             # Warnings as errors
-    /permissive-    # Strict conformance
+    /W4               # High warning level
+    /WX               # Warnings as errors
+    /permissive-      # Strict conformance
+    /Zc:preprocessor  # Allow __VA_OPT__
   )
   # Static link the MSVC runtime
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
