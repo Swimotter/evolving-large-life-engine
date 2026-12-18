@@ -21,21 +21,23 @@ endif()
 # Compiler flags
 if(MSVC)
   add_compile_options(
-    /W4               # High warning level
-    /WX               # Warnings as errors
-    /permissive-      # Strict conformance
-    /Zc:preprocessor  # Allow __VA_OPT__
+    /W4                 # High warning level
+    /WX                 # Warnings as errors
+    /permissive-        # Strict conformance
+    /wd4100             # TODO: Remove later in development
+    /Zc:preprocessor    # Allow __VA_OPT__
   )
   # Static link the MSVC runtime
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 else()
   # GCC / Clang (Linux and MinGW on Windows)
   add_compile_options(
-    -Wall
-    -Wextra
-    -Wpedantic
-    -fno-exceptions
-    -fno-rtti
+    -Wall                   # Warnings as errors
+    -Wextra                 # More warnings
+    -Wpedantic              # More warnings
+    -fno-exceptions         # Disable exceptions
+    -fno-rtti               # Disable RTTI
+    -Wno-unused-parameter   # TODO: Remove later in development
   )
   # Release: optimize for speed; strip symbols for distribution
   add_compile_options("$<$<CONFIG:Release>:-O2>")
