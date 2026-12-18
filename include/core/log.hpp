@@ -50,17 +50,22 @@ void log_vmsg_context(LogLevel level, const char *context, const char *fmt, va_l
 /// @brief Closes the logger
 void log_close();
 
-template <LogLevel Level, typename... Args> inline void log(const char *fmt, Args &&...args)
+template <LogLevel Level, typename... Args>
+  requires(Level >= LOG_MIN_LEVEL)
+inline void log(const char *fmt, Args &&...args)
 {
-  if constexpr (Level >= LOG_MIN_LEVEL)
-  {
-    log_msg(Level, fmt, args...);
-  }
+  log_msg(Level, fmt, args...);
 }
 
-#define LOG_DEBUG(fmt, ...) elle::core::log<elle::core::LogLevel::Debug>(fmt __VA_OPT__(, ) __VA_ARGS__)
-#define LOG_INFO(fmt, ...)  elle::core::log<elle::core::LogLevel::Info>(fmt __VA_OPT__(, ) __VA_ARGS__)
-#define LOG_WARN(fmt, ...)  elle::core::log<elle::core::LogLevel::Warn>(fmt __VA_OPT__(, ) __VA_ARGS__)
-#define LOG_ERROR(fmt, ...) elle::core::log<elle::core::LogLevel::Error>(fmt __VA_OPT__(, ) __VA_ARGS__)
+template <LogLevel Level, typename... Args>
+  requires(Level < LOG_MIN_LEVEL)
+inline void log(const char *, Args &&...)
+{
+}
+
+#define LOG_DEBUG(fmt, ...) elle::core::log<elle::core::LogLevel::Debug>(fmt, ##__VA_ARGS__)
+#define LOG_INFO(fmt, ...)  elle::core::log<elle::core::LogLevel::Info>(fmt, ##__VA_ARGS__)
+#define LOG_WARN(fmt, ...)  elle::core::log<elle::core::LogLevel::Warn>(fmt, ##__VA_ARGS__)
+#define LOG_ERROR(fmt, ...) elle::core::log<elle::core::LogLevel::Error>(fmt, ##__VA_ARGS__)
 
 } // namespace elle::core
