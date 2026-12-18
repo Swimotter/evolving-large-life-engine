@@ -1,5 +1,6 @@
 # Editor settings
 .vscode/
+.vs/
 
 # Build files
 build/
