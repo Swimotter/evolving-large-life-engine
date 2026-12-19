@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <utility>
 
 #if ELLE_PLATFORM_WINDOWS
 #include <process.h>
@@ -14,7 +15,6 @@
 #else
 #include <pthread.h>
 #endif
-#include <utility>
 
 namespace elle::core
 {
@@ -27,6 +27,7 @@ constexpr int MAX_LOG_SIZE      = 10 * 1024 * 1024;
 constexpr int MAX_LOG_INDEX     = 1000;
 constexpr int MSG_MAX_SIZE      = 1024;
 constexpr int MSG_QUEUE_MAX     = 4096;
+static_assert((MSG_QUEUE_MAX & (MSG_QUEUE_MAX - 1)) == 0, "MSG_QUEUE_MAX must be a power of two");
 
 constexpr const char TIMESTAMP_FORMAT[] = {"%H:%M:%S"};
 constexpr const char FILENAME_FORMAT[]  = {"%Y-%m-%d"};
@@ -165,7 +166,7 @@ bool get_time(time_t raw, struct tm *t)
 #if ELLE_PLATFORM_WINDOWS
   return (localtime_s(t, &raw) == 0);
 #else
-  return (localtime_r(&raw, t) != NULL);
+  return (localtime_r(&raw, t) != nullptr);
 #endif
 }
 
