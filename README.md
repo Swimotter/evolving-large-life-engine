@@ -6,7 +6,7 @@ The Evolving Large Life Engine, often referred to as Elle, is a highly performan
 
 ### Prerequisites
 
-- CMake 3.20+
+- CMake 3.24+
 - A C++20 compiler (MSVC 2019+, GCC 10+, or Clang 12+)
 - vcpkg (VCPKG_ROOT set to install folder)
 - Internet connection for first build (vcpkg install)

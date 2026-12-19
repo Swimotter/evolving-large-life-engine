@@ -1,5 +1,6 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.24)
 project(elle VERSION 0.1.0 LANGUAGES CXX)
+string(REPLACE "/EHsc" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 
 option(BUILD_TESTS "Build tests" ON)
 
@@ -12,6 +13,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 
+# Warnings as errors
+set(CMAKE_COMPILE_WARNING_AS_ERROR ON)
+
 # Build type
 # Default to Release if not specified
 if(NOT CMAKE_BUILD_TYPE)
@@ -22,29 +26,25 @@ endif()
 if(MSVC)
   add_compile_options(
     /W4                 # High warning level
-    /WX                 # Warnings as errors
     /permissive-        # Strict conformance
-    /wd4100             # TODO: Remove later in development
     /Zc:preprocessor    # Allow __VA_OPT__
+    /GR-                # Turn off RTTI
+    /EHs-c-             # No C++ exception handling
   )
   # Static link the MSVC runtime
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  add_compile_definitions(
+    _HAS_EXCEPTIONS=0
+  )
 else()
   # GCC / Clang (Linux and MinGW on Windows)
   add_compile_options(
-    -Wall                   # Warnings as errors
+    -Wall
     -Wextra                 # More warnings
     -Wpedantic              # More warnings
     -fno-exceptions         # Disable exceptions
     -fno-rtti               # Disable RTTI
-    -Wno-unused-parameter   # TODO: Remove later in development
   )
-  # Release: optimize for speed; strip symbols for distribution
-  add_compile_options("$<$<CONFIG:Release>:-O2>")
-  add_compile_options("$<$<CONFIG:Release>:-DNDEBUG>")
-  # Debug: no optimization, full debug info
-  add_compile_options("$<$<CONFIG:Debug>:-O0>")
-  add_compile_options("$<$<CONFIG:Debug>:-g>")
   # Static link standard libraries
   if(UNIX AND NOT APPLE)
     set(STATIC_LINK_FLAGS "-static-libgcc -static-libstdc++")
