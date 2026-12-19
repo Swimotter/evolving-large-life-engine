@@ -1,24 +1,16 @@
 find_package(GTest CONFIG REQUIRED)
 
-# option(TEST_CORE "Test core library" ON)
-# option(TEST_RENDER "Test render library" ON)
-
-# Tests
-# if(TEST_CORE)
-# add_subdirectory(core)
-# endif()
-# if(TEST_RENDER)
-# add_subdirectory(render)
-# endif()
-
-# Test executable
-add_executable(elle-tests
-  test_main.cpp
-)
+add_executable(elle-tests)
 
 target_link_libraries(elle-tests PRIVATE
   GTest::gtest_main
+  core
 )
 
+target_include_directories(elle-tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+
+# Tests
+add_subdirectory(core)
+
 include(GoogleTest)
-gtest_discover_tests(elle-tests)
+gtest_discover_tests(elle-tests PROPERTIES TIMEOUT 30)
