@@ -16,7 +16,6 @@ AlignConsecutiveShortCaseStatements:
   AcrossEmptyLines: true
   AcrossComments: true
   AlignCaseArrows: true
-AlignFunctionDeclarations: true
 AlignOperands: true
 AlignTrailingComments:
   Kind: Always
