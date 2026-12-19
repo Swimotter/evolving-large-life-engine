@@ -14,6 +14,7 @@
 #else
 #include <pthread.h>
 #endif
+#include <utility>
 
 namespace elle::core
 {
@@ -30,7 +31,7 @@ constexpr int MSG_QUEUE_MAX     = 4096;
 constexpr const char TIMESTAMP_FORMAT[] = {"%H:%M:%S"};
 constexpr const char FILENAME_FORMAT[]  = {"%Y-%m-%d"};
 
-constexpr const char *LEVEL_STRINGS[(int)LogLevel::Count] = {"DEBUG", "INFO", "WARN", "ERROR"};
+constexpr const char *LEVEL_STRINGS[static_cast<int>(LogLevel::Count)] = {"DEBUG", "INFO", "WARN", "ERROR"};
 
 thread_local const char *context_stack[MAX_CONTEXT_DEPTH];
 thread_local int         context_depth = 0;
@@ -47,7 +48,7 @@ struct LogEntry
 struct Slot
 {
   std::atomic<size_t> sequence;
-  LogEntry            entry;
+  LogEntry            entry = {};
 };
 
 Slot                slots[MSG_QUEUE_MAX];
@@ -64,13 +65,13 @@ void queue_init()
 
 bool queue_try_push(const LogEntry &e)
 {
-  size_t pos = enqueue_pos.load(std::memory_order_relaxed);
-  Slot  *slot;
+  size_t pos  = enqueue_pos.load(std::memory_order_relaxed);
+  Slot  *slot = nullptr;
   while (true)
   {
     slot          = &slots[pos & (MSG_QUEUE_MAX - 1)];
     size_t   seq  = slot->sequence.load(std::memory_order_acquire);
-    intptr_t diff = (intptr_t)seq - (intptr_t)pos;
+    intptr_t diff = static_cast<intptr_t>(seq) - static_cast<intptr_t>(pos);
 
     if (diff == 0)
     {
@@ -98,14 +99,14 @@ bool queue_try_push(const LogEntry &e)
 
 bool queue_try_pop(LogEntry &out)
 {
-  size_t pos = dequeue_pos.load(std::memory_order_relaxed);
-  Slot  *slot;
+  size_t pos  = dequeue_pos.load(std::memory_order_relaxed);
+  Slot  *slot = nullptr;
 
   while (true)
   {
     slot          = &slots[pos & (MSG_QUEUE_MAX - 1)];
     size_t   seq  = slot->sequence.load(std::memory_order_acquire);
-    intptr_t diff = (intptr_t)seq - (intptr_t)(pos + 1);
+    intptr_t diff = static_cast<intptr_t>(seq) - static_cast<intptr_t>(pos + 1);
 
     if (diff == 0)
     {
@@ -152,9 +153,9 @@ void sleep_ms(int ms)
 #if ELLE_PLATFORM_WINDOWS
   Sleep(ms);
 #else
-  struct timespec ts;
-  ts.tv_sec  = ms / 1000;
-  ts.tv_nsec = (long)(ms % 1000) * 1000000L;
+  struct timespec ts = {};
+  ts.tv_sec          = ms / 1000;
+  ts.tv_nsec         = static_cast<long>(ms % 1000) * 1000000L;
   nanosleep(&ts, nullptr);
 #endif
 }
@@ -170,7 +171,7 @@ bool get_time(time_t raw, struct tm *t)
 
 void get_formatted_time(time_t raw, char *time_buf, const int size)
 {
-  struct tm t;
+  struct tm t = {};
   if (get_time(raw, &t))
   {
     strftime(time_buf, size, TIMESTAMP_FORMAT, &t);
@@ -189,7 +190,7 @@ void log_open_file()
   }
 
   time_t    now = time(nullptr);
-  struct tm t;
+  struct tm t   = {};
   if (!get_time(now, &t))
   {
     log_open_failed = true;
@@ -202,7 +203,7 @@ void log_open_file()
   char base_path[512] = "";
 #if ELLE_PLATFORM_WINDOWS
   // Get full executable path
-  if (GetModuleFileNameA(NULL, base_path, sizeof(base_path)) == 0)
+  if (GetModuleFileNameA(nullptr, base_path, sizeof(base_path)) == 0)
   {
     log_open_failed = true;
     return;
@@ -210,14 +211,14 @@ void log_open_file()
 
   // Truncate after final backslash
   char *last_backslash = strrchr(base_path, '\\');
-  if (last_backslash != NULL)
+  if (last_backslash != nullptr)
   {
     *(last_backslash + 1) = '\0';
   }
   size_t len = strlen(base_path);
   snprintf(base_path + len, sizeof(base_path) - len, "logs/");
 
-  if (!CreateDirectoryA(base_path, NULL))
+  if (!CreateDirectoryA(base_path, nullptr))
   {
     DWORD e = GetLastError();
     if (e != ERROR_ALREADY_EXISTS)
@@ -235,7 +236,7 @@ void log_open_file()
     snprintf(filename, sizeof(filename), "%s_%d.txt", date, log_index);
     snprintf(log_path, sizeof(log_path), "%s%s", base_path, filename);
 
-    struct stat st;
+    struct stat st = {};
     if (stat(log_path, &st) != 0)
     {
       break;
@@ -300,7 +301,7 @@ void write_entry(const LogEntry &e)
   char line[MSG_MAX_SIZE + 96];
   int  n = snprintf(
       line, sizeof(line), "[%s] [%s/%s]: %.*s\n", time_buf, e.context ? e.context : "Global",
-      LEVEL_STRINGS[(int)e.level], e.length, e.message
+      LEVEL_STRINGS[static_cast<int>(e.level)], e.length, e.message
   );
 
   if (n < 0)
@@ -308,21 +309,21 @@ void write_entry(const LogEntry &e)
     return;
   }
 
-  if (n >= (int)sizeof(line))
+  if (std::cmp_greater_equal(n, sizeof(line)))
   {
-    n           = (int)sizeof(line) - 1;
+    n           = static_cast<int>(sizeof(line)) - 1;
     line[n - 1] = '\n';
   }
 
   size_t written = fwrite(line, 1, n, log_file);
-  current_size += (long)written;
+  current_size += static_cast<long>(written);
 
   log_rotate_if_needed();
 }
 
 void writer_loop()
 {
-  LogEntry entry;
+  LogEntry entry = {};
   while (running.load(std::memory_order_relaxed))
   {
     bool drained_any = false;
@@ -363,13 +364,13 @@ const char *log_get_context()
 }
 
 #if ELLE_PLATFORM_WINDOWS
-unsigned __stdcall writer_thread_trampoline(void *)
+unsigned __stdcall writer_thread_trampoline(void * /*arg*/)
 {
   writer_loop();
   return 0;
 }
 #else
-void *writer_thread_trampoline(void *)
+void *writer_thread_trampoline(void * /*arg*/)
 {
   writer_loop();
   return nullptr;
@@ -384,7 +385,7 @@ void log_init()
   running.store(true, std::memory_order_relaxed);
 
 #if ELLE_PLATFORM_WINDOWS
-  writer_thread = (HANDLE)_beginthreadex(nullptr, 0, writer_thread_trampoline, nullptr, 0, nullptr);
+  writer_thread = reinterpret_cast<HANDLE>(_beginthreadex(nullptr, 0, writer_thread_trampoline, nullptr, 0, nullptr));
   if (!writer_thread)
   {
     fprintf(stderr, "[log] failed to start writer thread\n");
@@ -423,7 +424,7 @@ void log_pop_context()
 
 void log_msg(LogLevel level, const char *fmt, ...)
 {
-  va_list args;
+  va_list args; // NOLINT(cppcoreguidelines-init-variables)
   va_start(args, fmt);
   log_vmsg_context(level, log_get_context(), fmt, args);
   va_end(args);
@@ -431,7 +432,7 @@ void log_msg(LogLevel level, const char *fmt, ...)
 
 void log_msg_context(LogLevel level, const char *context, const char *fmt, ...)
 {
-  va_list args;
+  va_list args; // NOLINT(cppcoreguidelines-init-variables)
   va_start(args, fmt);
   log_vmsg_context(level, context, fmt, args);
   va_end(args);
@@ -445,19 +446,26 @@ void log_vmsg_context(LogLevel level, const char *context, const char *fmt, va_l
     return;
   }
 
-  LogEntry e;
+  LogEntry e  = {};
   e.level     = level;
   e.timestamp = time(nullptr);
   e.context   = context;
 
-  int n    = vsnprintf(e.message, sizeof(e.message), fmt, args);
-  e.length = (n < 0) ? 0 : (uint32_t)((size_t)n < sizeof(e.message) ? n : sizeof(e.message) - 1);
+  int n = vsnprintf(e.message, sizeof(e.message), fmt, args);
+  if (n < 0)
+  {
+    e.length = 0;
+  }
+  else
+  {
+    e.length = static_cast<uint32_t>(static_cast<size_t>(n) < sizeof(e.message) ? n : sizeof(e.message) - 1);
+  }
 
   // Messages can be dropped if queue full
   queue_try_push(e);
 }
 
-void log_close(void)
+void log_close()
 {
   if (!running.exchange(false, std::memory_order_relaxed))
   {
