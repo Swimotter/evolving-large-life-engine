@@ -132,7 +132,7 @@ bool queue_try_pop(LogEntry &out)
 }
 
 bool  log_open_failed = false;
-char  filename[18];
+char  filename[32];
 char  log_path[512];
 int   log_index    = 1;
 FILE *log_file     = nullptr;
