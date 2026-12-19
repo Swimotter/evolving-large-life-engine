@@ -89,8 +89,32 @@ if(BUILD_TESTS)
 endif()
 
 # Style
-find_program(CLANG_FORMAT clang-format)
+find_program(CLANG_FORMAT
+  NAMES clang-format-23 clang-format
+  HINTS "C:/Program Files/LLVM/bin"
+)
 if (CLANG_FORMAT)
-  file(GLOB_RECURSE ALL_SOURCE_FILES src/*.cpp src/*.c include/*.h)
-  add_custom_target(format COMMAND ${CLANG_FORMAT} -i ${ALL_SOURCE_FILES} COMMENT "Running clang-format")
+  execute_process(COMMAND ${CLANG_FORMAT} --version OUTPUT_VARIABLE CLANG_FORMAT_VERSION_OUTPUT)
+  string(REGEX MATCH "version ([0-9]+)" _ "${CLANG_FORMAT_VERSION_OUTPUT}")
+  if(CMAKE_MATCH_1 EQUAL 23)
+    file(GLOB_RECURSE FORMAT_SOURCES CONFIGURE_DEPENDS
+      ${CMAKE_SOURCE_DIR}/src/*.cpp
+      ${CMAKE_SOURCE_DIR}/include/*.hpp
+      ${CMAKE_SOURCE_DIR}/tests/*.cpp
+    )
+    add_custom_target(format
+      COMMAND ${CLANG_FORMAT} -i ${FORMAT_SOURCES}
+      COMMENT "Formatting sources with clang-format 23"
+      VERBATIM
+    )
+    add_custom_target(format-check
+      COMMAND ${CLANG_FORMAT} --dry-run --Werror ${FORMAT_SOURCES}
+      COMMENT "Checking formatting with clang-format 23"
+      VERBATIM
+    )
+  else()
+    message(WARNING "Found ${CLANG_FORMAT} (version ${CMAKE_MATCH_1}), need clang-format 23: format targets disabled")
+  endif()
+else()
+  message(STATUS "clang-format not found: format targets disabled")
 endif()
