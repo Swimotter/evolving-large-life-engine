@@ -42,6 +42,7 @@ else()
     -Wall
     -Wextra                 # More warnings
     -Wpedantic              # More warnings
+    -Wundef                 # Undefined warnings
     -fno-exceptions         # Disable exceptions
     -fno-rtti               # Disable RTTI
   )
@@ -58,13 +59,6 @@ add_compile_definitions(
   ENGINE_VERSION_MINOR=${CMAKE_PROJECT_VERSION_MINOR}
   ENGINE_VERSION_PATCH=${CMAKE_PROJECT_VERSION_PATCH}
 )
-
-# Platform
-if(WIN32)
-    add_compile_definitions(PLATFORM_WINDOWS)
-elseif(UNIX)
-    add_compile_definitions(PLATFORM_LINUX)
-endif()
 
 # Render backend
 # Default is OpenGL

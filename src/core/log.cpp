@@ -6,7 +6,9 @@
 #include <sys/stat.h>
 #include <time.h>
 
-#ifdef PLATFORM_WINDOWS
+#include "core/platform.hpp"
+
+#if ELLE_PLATFORM_WINDOWS
 #include <process.h>
 #include <windows.h>
 #else
@@ -136,7 +138,7 @@ long  current_size = 0;
 
 std::atomic<bool> running{false};
 
-#if defined(PLATFORM_WINDOWS)
+#if ELLE_PLATFORM_WINDOWS
 HANDLE writer_thread = nullptr;
 #else
 pthread_t writer_thread;
@@ -145,7 +147,7 @@ bool      writer_thread_valid = false;
 
 void sleep_ms(int ms)
 {
-#if defined(PLATFORM_WINDOWS)
+#if ELLE_PLATFORM_WINDOWS
   Sleep(ms);
 #else
   struct timespec ts;
@@ -157,7 +159,7 @@ void sleep_ms(int ms)
 
 bool get_time(time_t raw, struct tm *t)
 {
-#if defined(PLATFORM_WINDOWS)
+#if ELLE_PLATFORM_WINDOWS
   return (localtime_s(t, &raw) == 0);
 #else
   return (localtime_r(&raw, t) != NULL);
@@ -190,7 +192,7 @@ void log_open_file()
   strftime(date, sizeof(date), FILENAME_FORMAT, &t);
 
   char base_path[512] = "";
-#if defined(PLATFORM_WINDOWS)
+#if ELLE_PLATFORM_WINDOWS
   // Get full executable path
   if (GetModuleFileNameA(NULL, base_path, sizeof(base_path)) == 0)
   {
@@ -214,7 +216,7 @@ void log_open_file()
       return;
     }
   }
-#elif defined(PLATFORM_LINUX)
+#elif ELLE_PLATFORM_LINUX
 // TODO: implement linux /proc/self/exe readlink to get path
 // TODO: make this work for mac at some point
 #endif
@@ -245,7 +247,7 @@ void log_open_file()
     log_index++;
   }
 
-#if defined(PLATFORM_WINDOWS)
+#if ELLE_PLATFORM_WINDOWS
   errno_t err = fopen_s(&log_file, log_path, "ab");
   if (err != 0 || !log_file)
 #else
@@ -349,7 +351,7 @@ const char *log_get_context()
   return context_depth == 0 ? nullptr : context_stack[context_depth - 1];
 }
 
-#if defined(PLATFORM_WINDOWS)
+#if ELLE_PLATFORM_WINDOWS
 unsigned __stdcall writer_thread_trampoline(void *)
 {
   writer_loop();
@@ -370,7 +372,7 @@ void log_init()
   queue_init();
   running.store(true, std::memory_order_relaxed);
 
-#if defined(PLATFORM_WINDOWS)
+#if ELLE_PLATFORM_WINDOWS
   writer_thread = (HANDLE)_beginthreadex(nullptr, 0, writer_thread_trampoline, nullptr, 0, nullptr);
   if (!writer_thread)
   {
@@ -451,7 +453,7 @@ void log_close(void)
     return;
   }
 
-#if defined(PLATFORM_WINDOWS)
+#if ELLE_PLATFORM_WINDOWS
   if (writer_thread)
   {
     WaitForSingleObject(writer_thread, INFINITE);
