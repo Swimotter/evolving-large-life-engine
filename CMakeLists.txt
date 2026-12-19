@@ -48,7 +48,7 @@ else()
   )
   # Static link standard libraries
   if(UNIX AND NOT APPLE)
-    set(STATIC_LINK_FLAGS "-static-libgcc -static-libstdc++")
+    add_link_options(-static-libgcc -static-libstdc++)
   endif()
 endif()
 
@@ -59,25 +59,6 @@ add_compile_definitions(
   ENGINE_VERSION_MINOR=${CMAKE_PROJECT_VERSION_MINOR}
   ENGINE_VERSION_PATCH=${CMAKE_PROJECT_VERSION_PATCH}
 )
-
-# Render backend
-# Default is OpenGL
-option(RENDER_OPENGL "Build with OpenGL renderer" ON)
-if(RENDER_OPENGL)
-  set(RENDER_BACKEND_NAME OpenGL)
-  message(STATUS "Renderer: OpenGL (SDL3)")
-endif()
-
-set(BACKEND_COUNT 0)
-if(RENDER_OPENGL)
-  math(EXPR BACKEND_COUNT "${BACKEND_COUNT} + 1")
-endif()
-
-if(BACKEND_COUNT GREATER 1)
-  message(FATAL_ERROR "Only one render backend can be enabled at a time")
-endif()
-
-add_compile_definitions(RENDER_BACKEND="${RENDER_BACKEND_NAME}")
 
 # Engine library
 add_subdirectory(src)
