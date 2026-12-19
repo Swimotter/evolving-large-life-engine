@@ -310,7 +310,7 @@ void write_entry(const LogEntry &e)
 
   if (n >= (int)sizeof(line))
   {
-    n = (int)sizeof(line) - 1;
+    n           = (int)sizeof(line) - 1;
     line[n - 1] = '\n';
   }
 

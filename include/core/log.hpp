@@ -1,9 +1,9 @@
 #pragma once
 
+#include "core/platform.hpp"
+
 #include <stdarg.h>
 #include <stdint.h>
-
-#include "core/platform.hpp"
 
 namespace elle::core
 {

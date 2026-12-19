@@ -46,6 +46,7 @@
 #else
 #define ELLE_PRINTF_ARCHETYPE __printf__
 #endif
-#define ELLE_PRINTF_FORMAT(fmt_index, args_index) __attribute__((__format__(ELLE_PRINTF_ARCHETYPE, fmt_index, args_index)))
+#define ELLE_PRINTF_FORMAT(fmt_index, args_index)                                                                      \
+  __attribute__((__format__(ELLE_PRINTF_ARCHETYPE, fmt_index, args_index)))
 #define ELLE_PRINTF_FORMAT_STRING
 #endif
