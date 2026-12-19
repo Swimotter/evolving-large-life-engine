@@ -234,7 +234,13 @@ void log_open_file()
   for (; log_index < MAX_LOG_INDEX; log_index++)
   {
     snprintf(filename, sizeof(filename), "%s_%d.txt", date, log_index);
-    snprintf(log_path, sizeof(log_path), "%s%s", base_path, filename);
+    int n = snprintf(log_path, sizeof(log_path), "%s%s", base_path, filename);
+    if (n < 0 || std::cmp_greater_equal(n, sizeof(log_path)))
+    {
+      fprintf(stderr, "[log] log path too long\n");
+      log_open_failed = true;
+      return;
+    }
 
     struct stat st = {};
     if (stat(log_path, &st) != 0)
