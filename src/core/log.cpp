@@ -23,6 +23,7 @@ namespace
 
 constexpr int MAX_CONTEXT_DEPTH = 15;
 constexpr int MAX_LOG_SIZE      = 10 * 1024 * 1024;
+constexpr int MAX_LOG_INDEX     = 1000;
 constexpr int MSG_MAX_SIZE      = 1024;
 constexpr int MSG_QUEUE_MAX     = 4096;
 
@@ -130,6 +131,7 @@ bool queue_try_pop(LogEntry &out)
   return true;
 }
 
+bool  log_open_failed = false;
 char  filename[18];
 char  log_path[512];
 int   log_index    = 1;
@@ -181,10 +183,16 @@ void get_formatted_time(time_t raw, char *time_buf, const int size)
 
 void log_open_file()
 {
+  if (log_open_failed)
+  {
+    return;
+  }
+
   time_t    now = time(nullptr);
   struct tm t;
   if (!get_time(now, &t))
   {
+    log_open_failed = true;
     return;
   }
 
@@ -196,6 +204,7 @@ void log_open_file()
   // Get full executable path
   if (GetModuleFileNameA(NULL, base_path, sizeof(base_path)) == 0)
   {
+    log_open_failed = true;
     return;
   }
 
@@ -213,6 +222,7 @@ void log_open_file()
     DWORD e = GetLastError();
     if (e != ERROR_ALREADY_EXISTS)
     {
+      log_open_failed = true;
       return;
     }
   }
@@ -220,7 +230,7 @@ void log_open_file()
 // TODO: implement linux /proc/self/exe readlink to get path
 // TODO: make this work for mac at some point
 #endif
-  while (1)
+  for (; log_index < MAX_LOG_INDEX; log_index++)
   {
     snprintf(filename, sizeof(filename), "%s_%d.txt", date, log_index);
     snprintf(log_path, sizeof(log_path), "%s%s", base_path, filename);
@@ -228,24 +238,18 @@ void log_open_file()
     struct stat st;
     if (stat(log_path, &st) != 0)
     {
-      current_size = 0;
       break;
     }
-
-    if (st.st_size > 0)
-    {
-      log_index++;
-      continue;
     }
 
-    if (st.st_size < MAX_LOG_SIZE)
+  if (log_index >= MAX_LOG_INDEX)
     {
-      current_size = st.st_size;
-      break;
+    fprintf(stderr, "[log] no free log file index for %s\n", date);
+    log_open_failed = true;
+    return;
     }
 
-    log_index++;
-  }
+  current_size = 0;
 
 #if ELLE_PLATFORM_WINDOWS
   errno_t err = fopen_s(&log_file, log_path, "ab");
@@ -256,7 +260,8 @@ void log_open_file()
 #endif
   {
     fprintf(stderr, "[log] failed to open: %s\n", log_path);
-    log_file = nullptr;
+    log_file        = nullptr;
+    log_open_failed = true;
     return;
   }
 
