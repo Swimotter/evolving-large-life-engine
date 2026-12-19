@@ -18,6 +18,13 @@ enum class LogLevel : uint8_t
   Count,
 };
 
+/// @brief Config settings for the logger
+struct LogConfig
+{
+  const char *dir           = nullptr;
+  long        max_file_size = 10 * 1024 * 1024;
+};
+
 #ifdef NDEBUG
 constexpr LogLevel LOG_MIN_LEVEL = LogLevel::Info;
 #else
@@ -25,8 +32,10 @@ constexpr LogLevel LOG_MIN_LEVEL = LogLevel::Debug;
 #endif
 
 /// @brief Starts the logger's writer thread
-/// @note Should only be called once at startup
-void log_init();
+/// @param config Config settings to init the logger
+/// @note Calling it again while running does nothing. It can be called after log_close. The context stack is only reset
+/// for calling thread
+void log_init(const LogConfig &config = {});
 /// @brief Pushes a context onto the context stack
 /// @param name The context to push
 void log_push_context(const char *name);

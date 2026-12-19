@@ -3,6 +3,7 @@
 #include "core/platform.hpp"
 
 #include <atomic>
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -14,6 +15,7 @@
 #include <windows.h>
 #else
 #include <pthread.h>
+#include <unistd.h>
 #endif
 
 namespace elle::core
@@ -23,7 +25,6 @@ namespace
 {
 
 constexpr int MAX_CONTEXT_DEPTH = 15;
-constexpr int MAX_LOG_SIZE      = 10 * 1024 * 1024;
 constexpr int MAX_LOG_INDEX     = 1000;
 constexpr int MSG_MAX_SIZE      = 1024;
 constexpr int MSG_QUEUE_MAX     = 4096;
@@ -62,6 +63,8 @@ void queue_init()
   {
     slots[i].sequence.store(i, std::memory_order_relaxed);
   }
+  enqueue_pos.store(0, std::memory_order_relaxed);
+  dequeue_pos.store(0, std::memory_order_relaxed);
 }
 
 bool queue_try_push(const LogEntry &e)
@@ -136,9 +139,11 @@ bool queue_try_pop(LogEntry &out)
 bool  log_open_failed = false;
 char  filename[32];
 char  log_path[512];
-int   log_index    = 1;
-FILE *log_file     = nullptr;
-long  current_size = 0;
+char  log_dir[512];
+int   log_index     = 1;
+FILE *log_file      = nullptr;
+long  current_size  = 0;
+long  max_file_size = 0;
 
 std::atomic<bool> running{false};
 
@@ -201,41 +206,10 @@ void log_open_file()
   char date[16];
   strftime(date, sizeof(date), FILENAME_FORMAT, &t);
 
-  char base_path[512] = "";
-#if ELLE_PLATFORM_WINDOWS
-  // Get full executable path
-  if (GetModuleFileNameA(nullptr, base_path, sizeof(base_path)) == 0)
-  {
-    log_open_failed = true;
-    return;
-  }
-
-  // Truncate after final backslash
-  char *last_backslash = strrchr(base_path, '\\');
-  if (last_backslash != nullptr)
-  {
-    *(last_backslash + 1) = '\0';
-  }
-  size_t len = strlen(base_path);
-  snprintf(base_path + len, sizeof(base_path) - len, "logs/");
-
-  if (!CreateDirectoryA(base_path, nullptr))
-  {
-    DWORD e = GetLastError();
-    if (e != ERROR_ALREADY_EXISTS)
-    {
-      log_open_failed = true;
-      return;
-    }
-  }
-#elif ELLE_PLATFORM_LINUX
-// TODO: implement linux /proc/self/exe readlink to get path
-// TODO: make this work for mac at some point
-#endif
   for (; log_index < MAX_LOG_INDEX; log_index++)
   {
     snprintf(filename, sizeof(filename), "%s_%d.txt", date, log_index);
-    int n = snprintf(log_path, sizeof(log_path), "%s%s", base_path, filename);
+    int n = snprintf(log_path, sizeof(log_path), "%s%s", log_dir, filename);
     if (n < 0 || std::cmp_greater_equal(n, sizeof(log_path)))
     {
       fprintf(stderr, "[log] log path too long\n");
@@ -278,7 +252,7 @@ void log_open_file()
 
 void log_rotate_if_needed()
 {
-  if (current_size < MAX_LOG_SIZE)
+  if (current_size < max_file_size)
   {
     return;
   }
@@ -286,8 +260,6 @@ void log_rotate_if_needed()
   fclose(log_file);
   log_file = nullptr;
   log_index++;
-
-  log_open_file();
 }
 
 void write_entry(const LogEntry &e)
@@ -384,10 +356,116 @@ void *writer_thread_trampoline(void * /*arg*/)
 }
 #endif
 
+bool append(char *out, size_t size, size_t &len, const char *s)
+{
+  int n = snprintf(out + len, size - len, "%s", s);
+  if (n < 0 || std::cmp_greater_equal(n, size - len))
+  {
+    return false;
+  }
+  len += static_cast<size_t>(n);
+  return true;
+}
+
+bool resolve_log_dir(const char *requested, char *out, size_t size)
+{
+  size_t len = 0;
+  out[0]     = '\0';
+
+  if (requested)
+  {
+    if (!append(out, size, len, requested))
+    {
+      return false;
+    }
+  }
+  else
+  {
+#if ELLE_PLATFORM_WINDOWS
+    DWORD n = GetModuleFileNameA(nullptr, out, static_cast<DWORD>(size));
+    // 0 is failure; n == size means the path was truncated
+    if (n == 0 || n >= size)
+    {
+      return false;
+    }
+
+    char *last_backslash = strrchr(out, '\\');
+    if (last_backslash == nullptr)
+    {
+      return false;
+    }
+    *(last_backslash + 1) = '\0';
+    len                   = static_cast<size_t>(last_backslash + 1 - out);
+#elif ELLE_PLATFORM_LINUX
+    // Not null-terminated
+    ssize_t n = readlink("/proc/self/exe", out, size - 1);
+    if (n <= 0 || static_cast<size_t>(n) >= size - 1)
+    {
+      return false;
+    }
+    out[n] = '\0';
+
+    char *last_slash = strrchr(out, '/');
+    if (last_slash == nullptr)
+    {
+      return false;
+    }
+    *(last_slash + 1) = '\0';
+    len               = static_cast<size_t>(last_slash + 1 - out);
+#endif
+
+    if (!append(out, size, len, "logs"))
+    {
+      return false;
+    }
+  }
+
+  if (len == 0 || (out[len - 1] != '/' && out[len - 1] != '\\'))
+  {
+    if (!append(out, size, len, "/"))
+    {
+      return false;
+    }
+  }
+
+#if ELLE_PLATFORM_WINDOWS
+  if (!CreateDirectoryA(out, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS)
+  {
+    return false;
+  }
+#else
+  if (mkdir(out, 0755) != 0 && errno != EEXIST)
+  {
+    return false;
+  }
+#endif
+
+  return true;
+}
+
 } // namespace
 
-void log_init()
+void log_init(const LogConfig &config)
 {
+  if (running.load(std::memory_order_relaxed))
+  {
+    return;
+  }
+
+  log_index       = 1;
+  log_open_failed = false;
+  current_size    = 0;
+  log_file        = nullptr;
+  context_depth   = 0;
+
+  max_file_size = config.max_file_size > 0 ? config.max_file_size : LogConfig{}.max_file_size;
+
+  if (!resolve_log_dir(config.dir, log_dir, sizeof(log_dir)))
+  {
+    fprintf(stderr, "[log] failed to resolve log directory\n");
+    log_open_failed = true;
+  }
+
   queue_init();
   running.store(true, std::memory_order_relaxed);
 
