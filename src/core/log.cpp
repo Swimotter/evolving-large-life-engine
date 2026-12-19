@@ -1,5 +1,6 @@
 #include "core/log.hpp"
 
+#include "core/mpmc_queue.hpp"
 #include "core/platform.hpp"
 
 #include <atomic>
@@ -28,7 +29,6 @@ constexpr int MAX_CONTEXT_DEPTH = 15;
 constexpr int MAX_LOG_INDEX     = 1000;
 constexpr int MSG_MAX_SIZE      = 1024;
 constexpr int MSG_QUEUE_MAX     = 4096;
-static_assert((MSG_QUEUE_MAX & (MSG_QUEUE_MAX - 1)) == 0, "MSG_QUEUE_MAX must be a power of two");
 
 constexpr const char TIMESTAMP_FORMAT[] = {"%H:%M:%S"};
 constexpr const char FILENAME_FORMAT[]  = {"%Y-%m-%d"};
@@ -47,94 +47,7 @@ struct LogEntry
   char        message[MSG_MAX_SIZE];
 };
 
-struct Slot
-{
-  std::atomic<size_t> sequence;
-  LogEntry            entry = {};
-};
-
-Slot                slots[MSG_QUEUE_MAX];
-std::atomic<size_t> enqueue_pos{0};
-std::atomic<size_t> dequeue_pos{0};
-
-void queue_init()
-{
-  for (size_t i = 0; i < MSG_QUEUE_MAX; i++)
-  {
-    slots[i].sequence.store(i, std::memory_order_relaxed);
-  }
-  enqueue_pos.store(0, std::memory_order_relaxed);
-  dequeue_pos.store(0, std::memory_order_relaxed);
-}
-
-bool queue_try_push(const LogEntry &e)
-{
-  size_t pos  = enqueue_pos.load(std::memory_order_relaxed);
-  Slot  *slot = nullptr;
-  while (true)
-  {
-    slot          = &slots[pos & (MSG_QUEUE_MAX - 1)];
-    size_t   seq  = slot->sequence.load(std::memory_order_acquire);
-    intptr_t diff = static_cast<intptr_t>(seq) - static_cast<intptr_t>(pos);
-
-    if (diff == 0)
-    {
-      if (enqueue_pos.compare_exchange_weak(pos, pos + 1, std::memory_order_relaxed))
-      {
-        break;
-      }
-    }
-    // Queue full, drop message
-    else if (diff < 0)
-    {
-      return false;
-    }
-    else
-    {
-      pos = enqueue_pos.load(std::memory_order_relaxed);
-    }
-  }
-
-  slot->entry = e;
-  slot->sequence.store(pos + 1, std::memory_order_release);
-
-  return true;
-}
-
-bool queue_try_pop(LogEntry &out)
-{
-  size_t pos  = dequeue_pos.load(std::memory_order_relaxed);
-  Slot  *slot = nullptr;
-
-  while (true)
-  {
-    slot          = &slots[pos & (MSG_QUEUE_MAX - 1)];
-    size_t   seq  = slot->sequence.load(std::memory_order_acquire);
-    intptr_t diff = static_cast<intptr_t>(seq) - static_cast<intptr_t>(pos + 1);
-
-    if (diff == 0)
-    {
-      if (dequeue_pos.compare_exchange_weak(pos, pos + 1, std::memory_order_relaxed))
-      {
-        break;
-      }
-    }
-    // Queue empty
-    else if (diff < 0)
-    {
-      return false;
-    }
-    else
-    {
-      pos = dequeue_pos.load(std::memory_order_relaxed);
-    }
-  }
-
-  out = slot->entry;
-  slot->sequence.store(pos + MSG_QUEUE_MAX, std::memory_order_release);
-
-  return true;
-}
+MpmcQueue<LogEntry, MSG_QUEUE_MAX> queue;
 
 bool  log_open_failed = false;
 char  filename[32];
@@ -306,7 +219,7 @@ void writer_loop()
   while (running.load(std::memory_order_relaxed))
   {
     bool drained_any = false;
-    while (queue_try_pop(entry))
+    while (queue.try_pop(entry))
     {
       write_entry(entry);
       drained_any = true;
@@ -327,7 +240,7 @@ void writer_loop()
   }
 
   // Flush all messages on shutdown
-  while (queue_try_pop(entry))
+  while (queue.try_pop(entry))
   {
     write_entry(entry);
   }
@@ -466,7 +379,7 @@ void log_init(const LogConfig &config)
     log_open_failed = true;
   }
 
-  queue_init();
+  queue.init();
   running.store(true, std::memory_order_relaxed);
 
 #if ELLE_PLATFORM_WINDOWS
@@ -547,7 +460,7 @@ void log_vmsg_context(LogLevel level, const char *context, const char *fmt, va_l
   }
 
   // Messages can be dropped if queue full
-  queue_try_push(e);
+  queue.try_push(e);
 }
 
 void log_close()
