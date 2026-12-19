@@ -240,14 +240,14 @@ void log_open_file()
     {
       break;
     }
-    }
+  }
 
   if (log_index >= MAX_LOG_INDEX)
-    {
+  {
     fprintf(stderr, "[log] no free log file index for %s\n", date);
     log_open_failed = true;
     return;
-    }
+  }
 
   current_size = 0;
 
@@ -306,6 +306,12 @@ void write_entry(const LogEntry &e)
   if (n < 0)
   {
     return;
+  }
+
+  if (n >= (int)sizeof(line))
+  {
+    n = (int)sizeof(line) - 1;
+    line[n - 1] = '\n';
   }
 
   size_t written = fwrite(line, 1, n, log_file);
