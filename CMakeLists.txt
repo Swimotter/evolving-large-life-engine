@@ -79,8 +79,10 @@ if (CLANG_FORMAT)
   string(REGEX MATCH "version ([0-9]+)" _ "${CLANG_FORMAT_VERSION_OUTPUT}")
   if(CMAKE_MATCH_1 EQUAL 23)
     file(GLOB_RECURSE FORMAT_SOURCES CONFIGURE_DEPENDS
+      ${CMAKE_SOURCE_DIR}/src/*.hpp
       ${CMAKE_SOURCE_DIR}/src/*.cpp
       ${CMAKE_SOURCE_DIR}/include/*.hpp
+      ${CMAKE_SOURCE_DIR}/tests/*.hpp
       ${CMAKE_SOURCE_DIR}/tests/*.cpp
     )
     add_custom_target(format

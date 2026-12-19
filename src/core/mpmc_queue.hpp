@@ -96,7 +96,7 @@ template <typename T, size_t N> struct MpmcQueue
     return true;
   }
 
-  Slot slots[N];
+  Slot                slots[N];
   std::atomic<size_t> enqueue_pos{0};
   std::atomic<size_t> dequeue_pos{0};
 };
