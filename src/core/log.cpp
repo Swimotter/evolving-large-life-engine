@@ -1,5 +1,7 @@
 #include "core/log.hpp"
 
+#include "core/platform.hpp"
+
 #include <atomic>
 #include <stdio.h>
 #include <string.h>
