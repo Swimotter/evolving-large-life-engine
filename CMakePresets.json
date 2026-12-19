@@ -35,6 +35,15 @@
       }
     },
     {
+      "name": "windows-clang",
+      "hidden": true,
+      "inherits": "windows",
+      "binaryDir": "${sourceDir}/build/$env{generator-defined-type}/windows-clang",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang-cl.exe"
+      }
+    },
+    {
       "name": "debug",
       "hidden": true,
       "environment": {
@@ -57,17 +66,22 @@
 
     {
       "name": "windows-release",
-      "inherits": ["windows", "release"],
+      "inherits": [ "windows", "release" ],
       "displayName": "Windows Release (Ninja + MSVC)"
     },
     {
       "name": "windows-debug",
-      "inherits": ["windows", "debug"],
+      "inherits": [ "windows", "debug" ],
       "displayName": "Windows Debug (Ninja + MSVC)"
     },
     {
+      "name": "windows-clang-debug",
+      "inherits": [ "windows-clang", "debug" ],
+      "displayName": "Windows Debug (Ninja + clang-cl)"
+    },
+    {
       "name": "linux-release",
-      "inherits": ["linux", "release"],
+      "inherits": [ "linux", "release" ],
       "displayName": "Linux Release (Ninja + GCC)"
     }
   ],
@@ -79,6 +93,10 @@
     {
       "name": "windows-debug",
       "configurePreset": "windows-debug"
+    },
+    {
+      "name": "windows-clang-debug",
+      "configurePreset": "windows-clang-debug"
     },
     {
       "name": "linux-release",

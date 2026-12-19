@@ -6,8 +6,6 @@
 #include <sys/stat.h>
 #include <time.h>
 
-#include "core/platform.hpp"
-
 #if ELLE_PLATFORM_WINDOWS
 #include <process.h>
 #include <windows.h>

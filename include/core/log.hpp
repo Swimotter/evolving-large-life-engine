@@ -3,6 +3,8 @@
 #include <stdarg.h>
 #include <stdint.h>
 
+#include "core/platform.hpp"
+
 namespace elle::core
 {
 
@@ -34,38 +36,35 @@ void log_pop_context();
 /// @param level The LogLevel to log at
 /// @param fmt A format string
 /// @param ... The parameters for fmt
-void log_msg(LogLevel level, const char *fmt, ...);
+void log_msg(LogLevel level, ELLE_PRINTF_FORMAT_STRING const char *fmt, ...) ELLE_PRINTF_FORMAT(2, 3);
 /// @brief Logs a formatted message at a LogLevel in a given context
 /// @param level The LogLevel to log at
 /// @param context The context to log in
 /// @param fmt A format string
 /// @param ... The parameters for fmt
-void log_msg_context(LogLevel level, const char *context, const char *fmt, ...);
+void log_msg_context(
+    LogLevel level, const char *context, ELLE_PRINTF_FORMAT_STRING const char *fmt, ...
+) ELLE_PRINTF_FORMAT(3, 4);
 /// @brief Logs a formatted message at a LogLevel in a given context
 /// @param level The LogLevel to log at
 /// @param context The context to log in
 /// @param fmt A format string
 /// @param args The parameters for fmt
-void log_vmsg_context(LogLevel level, const char *context, const char *fmt, va_list args);
+void log_vmsg_context(
+    LogLevel level, const char *context, ELLE_PRINTF_FORMAT_STRING const char *fmt, va_list args
+) ELLE_PRINTF_FORMAT(3, 0);
 /// @brief Closes the logger
 void log_close();
 
-template <LogLevel Level, typename... Args>
-  requires(Level >= LOG_MIN_LEVEL)
-inline void log(const char *fmt, Args &&...args)
-{
-  log_msg(Level, fmt, args...);
-}
-
-template <LogLevel Level, typename... Args>
-  requires(Level < LOG_MIN_LEVEL)
-inline void log(const char *, Args &&...)
-{
-}
-
-#define LOG_DEBUG(fmt, ...) elle::core::log<elle::core::LogLevel::Debug>(fmt, ##__VA_ARGS__)
-#define LOG_INFO(fmt, ...)  elle::core::log<elle::core::LogLevel::Info>(fmt, ##__VA_ARGS__)
-#define LOG_WARN(fmt, ...)  elle::core::log<elle::core::LogLevel::Warn>(fmt, ##__VA_ARGS__)
-#define LOG_ERROR(fmt, ...) elle::core::log<elle::core::LogLevel::Error>(fmt, ##__VA_ARGS__)
-
 } // namespace elle::core
+
+#define ELLE_LOG_AT(level, ...)                                                                                        \
+  do                                                                                                                   \
+  {                                                                                                                    \
+    if constexpr ((level) >= elle::core::LOG_MIN_LEVEL)                                                                \
+      elle::core::log_msg((level), __VA_ARGS__);                                                                       \
+  } while (0)
+#define LOG_DEBUG(...) ELLE_LOG_AT(elle::core::LogLevel::Debug, __VA_ARGS__)
+#define LOG_INFO(...)  ELLE_LOG_AT(elle::core::LogLevel::Info, __VA_ARGS__)
+#define LOG_WARN(...)  ELLE_LOG_AT(elle::core::LogLevel::Warn, __VA_ARGS__)
+#define LOG_ERROR(...) ELLE_LOG_AT(elle::core::LogLevel::Error, __VA_ARGS__)
