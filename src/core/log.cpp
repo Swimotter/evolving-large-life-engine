@@ -491,4 +491,9 @@ void log_close()
   }
 }
 
+const char *log_get_dir()
+{
+  return log_dir;
+}
+
 } // namespace elle::core

@@ -65,6 +65,10 @@ void log_vmsg_context(
 /// @brief Closes the logger
 void log_close();
 
+/// @brief Returns log_dir
+/// @note Empty before first log_init
+const char *log_get_dir();
+
 } // namespace elle::core
 
 #define ELLE_LOG_AT(level, ...)                                                                                        \
