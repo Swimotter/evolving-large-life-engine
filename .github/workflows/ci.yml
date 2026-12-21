@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   VCPKG_TAG: 2026.10.16
@@ -83,6 +83,7 @@ jobs:
           restore-keys: |
             vcpkg-${{ runner.os }}-${{ env.VCPKG_TAG }}-${{ hashFiles('vcpkg.json') }}-
             vcpkg-${{ runner.os }}-${{ env.VCPKG_TAG }}-
+      # Must stay after msvc-dev-cmd: it sets VCPKG_ROOT to VS's bundled vcpkg, and this step overrides it.
       - name: Set up vcpkg (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
