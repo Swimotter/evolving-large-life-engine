@@ -101,3 +101,27 @@ if (CLANG_FORMAT)
 else()
   message(STATUS "clang-format not found: format targets disabled")
 endif()
+
+find_program(CLANG_TIDY
+  NAMES clang-tidy-23 clang-tidy
+  HINTS "C:/Program Files/LLVM/bin"
+)
+if (CLANG_TIDY)
+  execute_process(COMMAND ${CLANG_TIDY} --version OUTPUT_VARIABLE CLANG_TIDY_VERSION_OUTPUT)
+  string(REGEX MATCH "version ([0-9]+)" _ "${CLANG_TIDY_VERSION_OUTPUT}")
+  if(CMAKE_MATCH_1 EQUAL 23)
+    file(GLOB_RECURSE TIDY_SOURCES CONFIGURE_DEPENDS
+      ${CMAKE_SOURCE_DIR}/src/*.cpp
+      ${CMAKE_SOURCE_DIR}/tests/*.cpp
+    )
+    add_custom_target(tidy
+      COMMAND ${CLANG_TIDY} -p ${CMAKE_BINARY_DIR} --quiet ${TIDY_SOURCES}
+      COMMENT "Running clang-tidy 23"
+      VERBATIM
+    )
+  else()
+    message(WARNING "Found ${CLANG_TIDY} (version ${CMAKE_MATCH_1}), need clang-tidy 23: tidy target disabled")
+  endif()
+else()
+  message(STATUS "clang-tidy not found: tidy target disabled")
+endif()
