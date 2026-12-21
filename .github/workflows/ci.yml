@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VCPKG_TAG: 2026.10.16
+  LLVM_CHOCO_VERSION: 23.1.3
+
+jobs:
+  build:
+    name: ${{ matrix.preset }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { preset: windows-debug, os: windows-2025, build_dir: build/debug/windows, lint: false }
+          - { preset: windows-release, os: windows-2025, build_dir: build/release/windows, lint: false }
+          - { preset: windows-clang-debug, os: windows-2025, build_dir: build/debug/windows-clang, lint: true }
+          - { preset: windows-clang-release, os: windows-2025, build_dir: build/release/windows-clang, lint: false }
+          - { preset: linux-debug, os: ubuntu-24.04, build_dir: build/debug/linux, lint: true }
+          - { preset: linux-release, os: ubuntu-24.04, build_dir: build/release/linux, lint: false }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set vcpkg binary cache directory
+        shell: bash
+        run: echo "VCPKG_DEFAULT_BINARY_CACHE=$RUNNER_TEMP/vcpkg-binary-cache" >> "$GITHUB_ENV"
+
+      # Linux toolchain
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++-14 pkg-config autoconf automake libtool \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev \
+            libxkbcommon-dev libwayland-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev
+      - name: Make g++-14 the default compiler
+        if: runner.os == 'Linux'
+        run: |
+          sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 100
+          sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 100
+      - name: Install LLVM 23 (clang-format, clang-tidy)
+        if: runner.os == 'Linux' && matrix.lint
+        run: |
+          wget https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+          sudo apt-get install -y clang-format-23 clang-tidy-23
+
+      # Windows toolchain
+      - name: Set up MSVC x64 environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      # Runs after msvc-dev-cmd: GITHUB_PATH entries are prepended to PATH at the
+      # start of each later step, so LLVM 23 wins over the clang-cl bundled with VS.
+      - name: Install LLVM 23
+        if: runner.os == 'Windows' && contains(matrix.preset, 'windows-clang')
+        shell: pwsh
+        run: |
+          choco install llvm --version=$env:LLVM_CHOCO_VERSION -y --no-progress
+          "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      # vcpkg
+      - name: Restore vcpkg binary cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/vcpkg-binary-cache
+          key: vcpkg-${{ runner.os }}-${{ env.VCPKG_TAG }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-${{ env.VCPKG_TAG }}-
+      - name: Set up vcpkg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+          git clone --depth 1 --branch $env:VCPKG_TAG https://github.com/microsoft/vcpkg "$env:RUNNER_TEMP\vcpkg"
+          & "$env:RUNNER_TEMP\vcpkg\bootstrap-vcpkg.bat" -disableMetrics
+          "VCPKG_ROOT=$env:RUNNER_TEMP\vcpkg" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Set up vcpkg (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          git clone --depth 1 --branch "$VCPKG_TAG" https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+
+      # Build and test
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+      - name: Test
+        run: ctest --test-dir ${{ matrix.build_dir }} --output-on-failure
+
+      # Lint
+      - name: clang-tidy
+        if: matrix.lint
+        run: cmake --build --preset ${{ matrix.preset }} --target tidy
+      - name: clang-format check
+        if: matrix.lint && runner.os == 'Linux'
+        run: cmake --build --preset linux-debug --target format-check
