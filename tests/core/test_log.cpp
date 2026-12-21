@@ -323,4 +323,71 @@ TEST_F(LogTest, DefaultDirNextToExecutable)
   fs::remove(created, ec);
 }
 
+TEST_F(LogTest, FailedInitThenGoodInit)
+{
+  {
+    std::ofstream blocker(dir / "blocker");
+    blocker << "x";
+  }
+
+  std::string bad = (dir / "blocker" / "sub").string();
+  log_init({.dir = bad.c_str()});
+  LOG_INFO("dropped");
+  log_close();
+
+  init();
+
+  LOG_INFO("kept");
+
+  auto logs = read_logs(dir);
+  ASSERT_EQ(logs.size(), 1U);
+  ASSERT_EQ(logs[0].size(), 1U);
+  EXPECT_EQ(body(logs[0][0]), " [Global/INFO]: kept");
+}
+
+TEST_F(LogTest, IndexResetsAcrossDirs)
+{
+  std::string a = (dir / "a").string();
+  std::string b = (dir / "b").string();
+
+  for (int i = 0; i < 3; i++)
+  {
+    log_init({.dir = a.c_str()});
+    LOG_INFO("a %d", i);
+    log_close();
+  }
+
+  log_init({.dir = b.c_str()});
+  LOG_INFO("b");
+  log_close();
+
+  LogFiles files_a = list_logs(dir / "a");
+  ASSERT_EQ(files_a.size(), 3U);
+  EXPECT_EQ(files_a.back().first, 3);
+
+  LogFiles files_b = list_logs(dir / "b");
+  ASSERT_EQ(files_b.size(), 1U);
+  EXPECT_EQ(files_b[0].first, 1);
+}
+
+TEST_F(LogTest, MaxSizeResets)
+{
+  std::string a = (dir / "a").string();
+  std::string b = (dir / "b").string();
+
+  log_init({.dir = a.c_str(), .max_file_size = 100});
+  LOG_INFO("small");
+  log_close();
+
+  log_init({.dir = b.c_str()});
+  for (int i = 0; i < 10; i++)
+  {
+    LOG_INFO("%s", std::string(50, static_cast<char>('a' + i)).c_str());
+  }
+
+  auto logs = read_logs(dir / "b");
+  ASSERT_EQ(logs.size(), 1U);
+  EXPECT_EQ(logs[0].size(), 10U);
+}
+
 } // namespace
