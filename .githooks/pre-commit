@@ -1,0 +1,58 @@
+#!/bin/sh
+# Checks formatting of staged C++ files with clang-format 23.
+# Enable once per clone: git config core.hooksPath .githooks
+# Bypass with: git commit --no-verify
+
+files=$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR | grep -E '\.(cpp|hpp)$')
+[ -z "$files" ] && exit 0
+
+cf=
+for candidate in clang-format-23 clang-format "/c/Program Files/LLVM/bin/clang-format.exe"; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+        major=$("$candidate" --version 2>/dev/null | sed -n 's/.*version \([0-9][0-9]*\)\..*/\1/p' | head -n 1)
+        if [ "$major" = "23" ]; then
+            cf=$candidate
+            break
+        fi
+    fi
+done
+
+if [ -z "$cf" ]; then
+    echo "[pre-commit] clang-format 23 not found, skipping format check" >&2
+    exit 0
+fi
+
+# Run from the repo root so clang-format finds .clang-format
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+tmp=$(mktemp) || exit 1
+err=$(mktemp) || exit 1
+trap 'rm -f "$tmp" "$err"' EXIT
+
+failed=
+while IFS= read -r path; do
+    if ! git show ":$path" > "$tmp" 2>/dev/null; then
+        echo "[pre-commit] could not read staged $path, skipping" >&2
+        continue
+    fi
+    if ! "$cf" --dry-run --Werror --assume-filename="$path" < "$tmp" >/dev/null 2>"$err"; then
+        if grep -q 'clang-format-violations' "$err"; then
+            failed="$failed$path
+"
+        else
+            echo "[pre-commit] clang-format error on $path:" >&2
+            cat "$err" >&2
+            exit 1
+        fi
+    fi
+done <<LIST
+$files
+LIST
+
+if [ -n "$failed" ]; then
+    echo "[pre-commit] clang-format check failed for:" >&2
+    printf '%s' "$failed" | sed 's/^/  /' >&2
+    echo "Run: cmake --build <build-dir> --target format" >&2
+    exit 1
+fi
+exit 0
