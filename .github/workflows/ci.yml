@@ -78,8 +78,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/vcpkg-binary-cache
-          key: vcpkg-${{ runner.os }}-${{ env.VCPKG_TAG }}-${{ hashFiles('vcpkg.json') }}
+          # The run id makes every run save a fresh cache, so compiler updates on the runner image don't leave a stale one.
+          key: vcpkg-${{ runner.os }}-${{ env.VCPKG_TAG }}-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}
           restore-keys: |
+            vcpkg-${{ runner.os }}-${{ env.VCPKG_TAG }}-${{ hashFiles('vcpkg.json') }}-
             vcpkg-${{ runner.os }}-${{ env.VCPKG_TAG }}-
       - name: Set up vcpkg (Windows)
         if: runner.os == 'Windows'
