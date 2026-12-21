@@ -13,3 +13,13 @@ The Evolving Large Life Engine, often referred to as Elle, is a highly performan
 - clang-format 23+
 - vcpkg (VCPKG_ROOT set to install folder)
 - Internet connection for first build (vcpkg install)
+
+### Git hooks
+
+A pre-commit hook checks the formatting of staged C++ files with clang-format 23. Enable it once per clone:
+
+```
+git config core.hooksPath .githooks
+```
+
+If clang-format 23 is not found the check is skipped with a warning. Bypass the hook with `git commit --no-verify`.
