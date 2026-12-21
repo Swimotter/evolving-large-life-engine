@@ -216,7 +216,7 @@ void write_entry(const LogEntry &e)
 void writer_loop()
 {
   LogEntry entry = {};
-  while (running.load(std::memory_order_relaxed))
+  while (running.load(std::memory_order_acquire))
   {
     bool drained_any = false;
     while (queue.try_pop(entry))
@@ -465,7 +465,7 @@ void log_vmsg_context(LogLevel level, const char *context, const char *fmt, va_l
 
 void log_close()
 {
-  if (!running.exchange(false, std::memory_order_relaxed))
+  if (!running.exchange(false, std::memory_order_release))
   {
     return;
   }
