@@ -42,7 +42,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build g++-14 pkg-config autoconf autoconf-archive automake libtool \
+          sudo apt-get install -y ninja-build g++-14 pkg-config autoconf autoconf-archive automake libtool libltdl-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev \
             libxkbcommon-dev libwayland-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev
       - name: Make g++-14 the default compiler
