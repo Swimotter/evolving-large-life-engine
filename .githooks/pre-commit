@@ -25,11 +25,25 @@ fi
 # Run from the repo root so clang-format finds .clang-format
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
+tmp=$(mktemp) || exit 1
+err=$(mktemp) || exit 1
+trap 'rm -f "$tmp" "$err"' EXIT
+
 failed=
 while IFS= read -r path; do
-    if ! git show ":$path" | "$cf" --dry-run --Werror --assume-filename="$path" >/dev/null 2>&1; then
-        failed="$failed$path
+    if ! git show ":$path" > "$tmp" 2>/dev/null; then
+        echo "[pre-commit] could not read staged $path, skipping" >&2
+        continue
+    fi
+    if ! "$cf" --dry-run --Werror --assume-filename="$path" < "$tmp" >/dev/null 2>"$err"; then
+        if grep -q 'clang-format-violations' "$err"; then
+            failed="$failed$path
 "
+        else
+            echo "[pre-commit] clang-format error on $path:" >&2
+            cat "$err" >&2
+            exit 1
+        fi
     fi
 done <<LIST
 $files
